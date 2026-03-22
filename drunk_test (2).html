@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>酒霸皇：金門征途</title>
+    <style>
+        body { margin: 0; padding: 0; background: #1a1a1a; color: #ffd700; font-family: "Microsoft JhengHei", sans-serif; overflow: hidden; touch-action: none; }
+        #info { position: absolute; top: 10px; width: 100%; text-align: center; pointer-events: none; z-index: 10; }
+        .ui-msg { background: rgba(0,0,0,0.8); border: 1px solid #ffd700; padding: 8px; border-radius: 10px; margin: 5px 20px; font-size: 14px; }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+
+<div id="info">
+    <div class="ui-msg">📍 站點：<span id="location">宜蘭噶瑪蘭 (起點)</span></div>
+    <div class="ui-msg">🚗 操作：按住紅點變綠後，沿路滑到頂端！</div>
+</div>
+<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const locText = document.getElementById('location');
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let isGaming = false;
+let currentLevel = 1;
+
+// --- 🌟 重點修正部分 ---
+// 將玩家小圓點的 radius (半徑) 從 18 縮小到 7 (直徑 14)
+// 並調整起始高度 (player.y)，讓它更靠近底部，更好操控。
+let player = { x: canvas.width / 2, y: canvas.height - 40, radius: 7 };
+// ----------------------
+
+function getPathInfo(y) {
+    let centerX = canvas.width / 2;
+    let width = 100;
+    if (currentLevel === 1) {
+        width = 120; // 第一關路寬 120
+        locText.innerText = "宜蘭噶瑪蘭酒廠 - 路寬好走";
+    } else if (currentLevel === 2) {
+        width = 60;  // 第二關路寬 60
+        centerX += Math.sin(y * 0.01) * 60;
+        locText.innerText = "西部縱貫線 - 考驗穩定度";
+    } else {
+        width = 40;  // 最終關路寬 40
+        centerX += Math.sin(y * 0.04 + Date.now() * 0.005) * 90; 
+        locText.innerText = "⚠️ 金門海路 - 浪大晃動中！";
+    }
+    return { centerX, width };
+}
+
+function draw() {
+    ctx.fillStyle = "#1a1a1a";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // 繪製路徑
+    for (let y = 0; y < canvas.height; y += 4) {
+        let { centerX, width } = getPathInfo(y);
+        // 路面
+        ctx.fillStyle = "#333";
+        ctx.fillRect(centerX - width/2, y, width, 4);
+        // 護欄 (通電感)
+        ctx.fillStyle = "#ffde00";
+        ctx.fillRect(centerX - width/2 - 5, y, 5, 4);
+        ctx.fillRect(centerX + width/2, y, 5, 4);
+    }
+
+    // 繪製玩家 (控制點) - 🌟 這裡使用新的 radius
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+    ctx.fillStyle = isGaming ? "#00ff44" : "#ff3333"; // 啟動變綠色
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = isGaming ? "#00ff44" : "#ff3333";
+    ctx.fill();
+    ctx.closePath();
+    ctx.shadowBlur = 0;
+
+    if (isGaming) {
+        let { centerX, width } = getPathInfo(player.y);
+        // 🌟 修正：只有當點的邊緣（加上radius）超過路徑邊緣才算失敗
+        if (Math.abs(player.x - centerX) > (width / 2 - player.radius + 1)) {
+            gameOver("碰！撞到護欄了。看來你醉得不輕...");
+        }
+        if (player.y < 40) nextLevel();
+    }
+    requestAnimationFrame(draw);
+}
+
+function gameOver(msg) {
+    isGaming = false;
+    alert(msg);
+    resetPlayer();
+}
+
+function nextLevel() {
+    if (currentLevel < 3) {
+        currentLevel++;
+        alert("順利通過！前往下一站...");
+        resetPlayer();
+    } else {
+        isGaming = false;
+        alert("🏆 恭喜抵達金門！你是最清醒的酒霸戰神！");
+        currentLevel = 1;
+        resetPlayer();
+    }
+}
+
+function resetPlayer() {
+    player.y = canvas.height - 40; // 回到底部
+    player.x = canvas.width / 2;
+}
+
+// 支援滑鼠與觸控
+function startAction(ex, ey) {
+    let dist = Math.hypot(ex - player.x, ey - player.y);
+    // 🌟 修正：稍微增加判定範圍（從 40 到 30），雖然點變小，但起始按壓要稍微準一點點
+    if (dist < 30) isGaming = true;
+}
+
+function moveAction(ex, ey) {
+    if (isGaming) { player.x = ex; player.y = ey; }
+}
+
+canvas.addEventListener('mousedown', (e) => startAction(e.clientX, e.clientY));
+window.addEventListener('mousemove', (e) => moveAction(e.clientX, e.clientY));
+window.addEventListener('mouseup', () => { if(isGaming) gameOver("手滑了！重新來過。"); });
+
+canvas.addEventListener('touchstart', (e) => { startAction(e.touches[0].clientX, e.touches[0].clientY); e.preventDefault(); }, {passive: false});
+canvas.addEventListener('touchmove', (e) => { moveAction(e.touches[0].clientX, e.touches[0].clientY); e.preventDefault(); }, {passive: false});
+canvas.addEventListener('touchend', () => { if(isGaming) gameOver("手放開了！酒瓶摔碎啦！"); });
+
+draw();
+</script>
+</body>
+</html>
